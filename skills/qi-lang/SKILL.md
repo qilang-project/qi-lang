@@ -1,6 +1,6 @@
 ---
 name: qi-lang
-description: Write, understand, and debug Qi (奇语) programming language code — a compiled language with 100% Chinese keywords, LLVM native backend, ARC memory management, and first-class LLM primitives (询问::<T> structured output, 尝试询问, 异步询问, 工具模式/工具适配 signature-as-tool, 流式 streaming iteration, 嵌入/相似度 embeddings, LLM tape record/replay). True coroutines are on by default (未来<T>+等待 → multi-core M:N LLVM coroutines, 启动/通道/选择). Use when the user writes .qi files, fixes Qi compile errors, uses the Qi standard library (HTTP, JSON, 数学, 哈希表, 图形化 egui GUI, 大模型 etc.), asks about 否则如果 chains, 且/或/非 logical keywords, 模板"..." string interpolation, 区间循环 (0 直到 n half-open / 0 到 n closed), 新建 struct literals, 特性 traits, generics/turbofish, arity overloading, goroutines/channels/futures, qi.toml packages, qi test, or cross-compilation.
+description: Write, understand, and debug Qi (奇语) programming language code — a compiled language with 100% Chinese keywords, LLVM native backend, ARC memory management, and first-class LLM primitives (询问::<T> structured output, 尝试询问, 异步询问, 工具模式/工具适配 signature-as-tool, 流式 streaming iteration, 嵌入/相似度 embeddings, LLM tape record/replay). True coroutines are on by default (未来<T>+等待 → multi-core M:N LLVM coroutines, 启动/通道/选择). Use when the user writes .qi files, fixes Qi compile errors, uses the Qi standard library (HTTP, JSON, 数学, 哈希表, 图形化 egui GUI, 大模型 etc.), asks about 否则如果 chains, 且/或/非 logical keywords, "${...}" string interpolation, 区间循环 (0 直到 n half-open / 0 到 n closed), 新建 struct literals, 特性 traits, generics/turbofish, arity overloading, goroutines/channels/futures, qi.toml packages, qi test, or cross-compilation.
 metadata:
   author: qilang
   version: "2.1"
@@ -10,7 +10,7 @@ metadata:
 
 Qi（奇语）是一门 100% 中文关键字的编译型语言，经 LLVM（inkwell 后端，LLVM 21）编译为原生可执行文件。内存管理为 ARC（自动引用计数，默认开启）。
 
-当前版本 **2026.08.16-3**。三平台四产物：macOS arm64 / Linux x64 / Linux arm64 / **Windows x64**。
+当前版本 **2026.10.09-2**。三平台四产物：macOS arm64 / Linux x64 / Linux arm64 / **Windows x64**。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/qilang-project/qi/main/scripts/install.sh | bash
@@ -48,7 +48,7 @@ brew tap qilang-project/qi https://github.com/qilang-project/homebrew-qi && brew
     变量 名字 = "Qi";              // 类型推断；不可变用 常量
     变量 年龄: 整数 = 10;          // 显式类型
     如果 年龄 > 8 且 年龄 < 15 {
-        打印行(模板"你好，{名字}！结果={加法(1, 2)}");   // 模板插值，{}内任意表达式
+        打印行("你好，${名字}！结果=${加法(1, 2)}");   // ${} 插值，里面可写任意表达式
     } 否则如果 年龄 > 5 {           // 干净的 else-if 链
         打印行("中");
     } 否则 {
@@ -91,7 +91,7 @@ LLM 调用是**语言级原语**，不是库。会话先建（无隐式默认，
 ```
 
 - `询问::<T>` 的 T 支持：标量 / 无载荷枚举（分类）/ **带载荷枚举**（分类+提取合一，`匹配` 解构 `驳回(原因) =>`）/ 嵌套结构体（≤5 层）/ 数组 of 结构体 / `选项<T>` 可选字段（缺键或 null → 无；v1 内层仅标量）。
-- `填充模板("…{城市}…", 实参…)` 编译期洞校验；运行时插值用 `模板"…{表达式}…"`。
+- `填充模板("…{城市}…", 实参…)` 编译期洞校验；运行时插值用 `"…${表达式}…"`。
 - 预算：`大模型.设置预算(会话, token上限)` 超限直接拒调（**没有 `在预算(){}` 块语法**）。
 - **磁带**：`QI_LLM_RECORD/REPLAY/CACHE=1` + `QI_LLM_TAPE=t.json` 零改码录制/回放/缓存（CI 判分用 REPLAY 确定性零费用）。
 - 工具函数 v1 限制：必须返回 字符串、形参仅标量。异步询问无校验重试。
@@ -127,27 +127,28 @@ arm64 从 2026.08.12-1 起有。
 
 **qi-widgets** —— 组件库（三主题 / 基础控件 / 表单 / 游戏框架，278 个测试），GUI 程序别从零搭。
 
-## 高频坑清单（全部实证，2026.08.16-3）
+## 高频坑清单（全部实证，2026.10.09-2）
 
 1. **结构体字面量唯一写法 `新建 类型{…}`**——旧括号包裹 `(点{x:1})` **已删，解析错误**（返回值位置同理 `返回 新建 点{…};`）。
 2. **else-if 是干净的 `} 否则如果 条件 {`**——旧双写 `否则如果 如果` 现在是解析错误；链尾 否则 可选。
-3. **插值用 `模板"…{任意表达式}…"`**；`f"..."` 仍是 codegen 陷阱，永远别用。逻辑运算 `且 或 非` 与 `&& || !` 等价。
+3. **插值用 `"…${任意表达式}…"`**（往字符串里塞变量一律用它，别用 `+` 拼）；旧写法 `模板"…{表达式}…"` 仍可用。
+   插值不能嵌套（`${…}` 里不能再有 `${…}`，先存变量）；反引号原始串里的 `${}` 保持字面不插值。`f"..."` 仍是 codegen 陷阱，永远别用。逻辑运算 `且 或 非` 与 `&& || !` 等价。
 4. **turbofish 只能跟函数名**：`最大::<整数>(7,4)`；泛型结构体/枚举直接尖括号（`新建 对<整数>{…}`、`变量 o: 选项值<整数> = 选项值.有值(7);`——变体 turbofish 是编译错误）。嵌套泛型 `>>` 写空格 `> >`。
 5. **特性三件套可用**：`特性`（可带默认方法，体内 `自己.抽象方法()`）/ `实现 特性 对于 类型` / 约束 `<T: 特性>`；特性可作参数类型（动态派发）。**按元数重载**可用（同名不同参数个数；返回类型须一致，不能配默认参数/变参）。
 6. **枚举**：`枚举 形状 { 圆(浮点数), 点 }` 构造 `形状.圆(3.14)`、匹配解构可配守卫、穷尽性编译期强制。内建 选项/结果 用裸构造子 `有/无/成/败`。变体名不能用保留字。
 7. **匹配 只能作语句**不能作表达式；支持字面量/守卫/`_`/变量绑定；不支持或模式 `|`。`选择` 支持 `默认`/`超时(毫秒)`（Go 冒号语法）。
-8. **保留字**共 **64 个**，事实源是 `grammar.lalrpop` 的字面量终结符（`keywords.rs` 只是诊断表，有一致性测试挡漂移）。全集：
+8. **保留字**共 **49 个**，事实源是 `grammar.lalrpop` 的字面量终结符（副本在 `src/parser/reserved.rs`，有一致性测试挡漂移）。全集：
 
    ```
-   与 且 作为 假 公开 函数 列表 到 包 匹配 变量 否则 启动 在 外部 如果 字符
-   字符串 字节 实现 对于 导入 导出 尝试 布尔 常量 库名 异步 弱 当 情况 或
-   抛出 指针 捕获 数组 整数 新建 最终 未来 枚举 模块 浮点数 特性 直到 真 空
-   等待 类型 结构体 结果 继续 自己 自身 超时 跳出 返回 选择 选项 通道 长度
-   闭包 非 默认
+   与 且 作为 假 公开 函数 到 包 匹配 变量 否则 启动 在 外部 如果 实现 对于
+   导入 导出 尝试 常量 异步 弱 当 情况 或 抛出 捕获 数组 新建 最终 枚举 特性
+   直到 真 等待 类型 结构体 继续 自己 超时 跳出 返回 选择 通道 长度 闭包 非 默认
    ```
 
-   踩得最多的：`类型`（**能作结构体字段名，不能作参数名**）、`模块`、`到`、`结果`、`列表`、`启动`。
-   报错会提示换名（`数组`→`数列`）。`长度` 虽在表里但**可以**当变量名（实测通过）。
+   踩得最多的：`类型`（**能作结构体字段名，不能作参数名**）、`到`、`启动`、`数组`、`通道`。
+   报错会提示换名（`数组`→`数列`）。`新建`、`长度` 是上下文关键字，**可以**当变量名。
+   `结果 列表 选项 未来 字节 字符 指针 模块 库名` 以及类型名 `整数 字符串 布尔 浮点数 空`
+   都不是保留字（2026.10.09-2 实测可作变量名）。
    `模板` / `循环` / 词形运算符不是保留字（词形运算符 2026-08 已删，运算只有符号形）。
 9. **`打印行` 逗号多参逐参各占一行**（并发下还会交错）。永远 `+` 拼成单串再打印。
 10. **同一函数里两个循环慎复用同名字符串局部变量**——曾触发 RC 释放路径 bug（拿到已释放值；简单形态实测已不复现，但复杂拼接场景稳妥起见换名或提到循环外）。全局数组/全局 RC 变量泄漏已修（main 出口统一释放，`QI_RC_REPORT=1` 实测活跃对象=0）。
