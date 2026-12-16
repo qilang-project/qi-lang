@@ -21,6 +21,7 @@ if [ $# -gt 0 ]; then
 else
     [ -d "$HOME/.codex" ] && targets+=("$HOME/.codex/skills")
     [ -d "$HOME/.claude" ] && targets+=("$HOME/.claude/skills")
+    [ -d "$HOME/.agents" ] && targets+=("$HOME/.agents/skills")
 fi
 
 if [ ${#targets[@]} -eq 0 ]; then

@@ -1,28 +1,30 @@
 ---
 name: qi-lang
-description: Write, understand, and debug Qi (奇语) programming language code — a compiled language with 100% Chinese keywords, LLVM native backend, ARC memory management, and first-class LLM primitives (询问::<T> structured output, 尝试询问, 异步询问, 工具模式/工具适配 signature-as-tool, 流式 streaming iteration, 嵌入/相似度 embeddings, LLM tape record/replay). True coroutines are on by default (未来<T>+等待 → multi-core M:N LLVM coroutines, 启动/通道/选择). Use when the user writes .qi files, fixes Qi compile errors, uses the Qi standard library (HTTP, JSON, 数学, 哈希表, 图形化 egui GUI, 大模型 etc.), asks about 否则如果 chains, 且/或/非 logical keywords, "${...}" string interpolation, 区间循环 (0 直到 n half-open / 0 到 n closed), 新建 struct literals, 特性 traits, generics/turbofish, arity overloading, goroutines/channels/futures, qi.toml packages, qi test, or cross-compilation.
+description: Write, understand, and debug Qi (奇语) programming language code — a compiled language with 100% Chinese keywords, LLVM 23 native + WebAssembly (wasm32-wasip1) backend, ARC memory management, pure Chinese IME punctuation (`【】（）；，。：＝＠`), generic `字典<K,V>` & typed function containers (`数组<函数(A): B>`), compile-time `JSON编码`/`JSON解码::<T>`, `@工具/@描述/@可选/@只读/@需审批/@禁止` annotations (`工具模式`/`工具描述`/`工具风险`), hierarchical cancellation tokens (`标准库.取消`), and first-class LLM primitives (`询问::<T>`, `尝试询问`, `异步询问`, `流式`, `嵌入`/`相似度`, split `system_dynamic` + Anthropic dual-breakpoint prompt caching, tape record/replay). Includes built-in `qi mcp` stdio MCP server for AI assistants. Use when writing/debugging .qi files, stdlib calls, coroutines, WASM builds, qi.toml packages, or qi-harness/qi-web/qi-cli/qi-kv projects.
 metadata:
   author: qilang
-  version: "2.1"
+  version: "2.2"
 ---
 
 # Qi 语言 (奇语)
 
-Qi（奇语）是一门 100% 中文关键字的编译型语言，经 LLVM（inkwell 后端，LLVM 21）编译为原生可执行文件。内存管理为 ARC（自动引用计数，默认开启）。
+Qi（奇语）是一门 100% 中文关键字的编译型语言，经 LLVM（inkwell 后端，LLVM 23）编译为原生可执行文件或独立 WebAssembly 模块（`wasm32-wasip1`，空程序 ~123 KB）。内存管理为 ARC（自动引用计数，默认开启）。
 
-当前版本 **2026.10.09-2**。三平台四产物：macOS arm64 / Linux x64 / Linux arm64 / **Windows x64**。
+当前对齐版本 **2026.12.14-1+**。四平台产物：macOS arm64 / Linux x64 / Linux arm64 / Windows x64 + WebAssembly。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/qilang-project/qi/main/scripts/install.sh | bash
-brew tap qilang-project/qi https://github.com/qilang-project/homebrew-qi && brew install qi   # macOS 备选
+brew install qilang-project/qi/qi            # macOS
+winget install qilang-project.qi             # Windows
 ```
 
-装完是 `/usr/local/bin/qi` + `/usr/local/lib/qi/`（运行时归档 + 头文件），解压即用。
-不想装：**https://play.qilang.org** 在浏览器里跑（沙箱跟发布版走，不跟主干）。
-第三方包在 **https://pkg.qilang.org**（`qi get` 从这儿拉）。
+装完是 `/usr/local/bin/qi` + `/usr/local/lib/qi/`（运行时归档 + WASM 运行时 + 头文件），解压即用。
+不想装：**https://play.qilang.org** 在浏览器里跑 WASM 实时沙箱。
+第三方包在 **https://pkg.qilang.org**（`qi 包 安装` / `qi get` 拉取）。
+AI 编码助手可直接挂载内置 MCP 服务器 **`qi mcp`**（stdio JSON-RPC 2.0），实时调用 `qi_check` / `qi_run` / `qi_fmt` / `qi_stdlib_search` / `qi_keywords` / `qi_examples`，零漂移查真签名并验证代码。
 
-> 相关技能：`qi-web`（Web 框架 + LiveView）、`qi-cli`（命令行框架）、`qi-harness`（LLM Agent 框架）
-> —— 均为 Qi 写的第三方包，用它们时先读对应技能。
+> 相关技能：`qi-web`（Web 框架 + 链式路由 + LiveView）、`qi-cli`（命令行框架）、`qi-harness`（v0.6 LLM Agent 框架）、`qi-kv`（嵌入式键值存储）
+> —— 均为 Qi 写的官方包，用它们时先读对应技能。
 
 ## 何时使用此技能
 
@@ -81,21 +83,42 @@ LLM 调用是**语言级原语**，不是库。会话先建（无隐式默认，
 // ④ 一等流迭代（token 级片段，循环结束自动关流）
 对于 片段 在 流式(会话, "介绍北京") { 打印(片段); }
 
-// ⑤ 签名即工具：从函数签名生成 tool schema + JSON 实参适配器
-工具模式(查天气)   // -> OpenAI tool 参数 schema 字符串
+// ⑤ 签名即工具 + 编译期注解（支持全角 ＠工具（"..."））
+@工具("查询城市天气")
+@只读
+函数 查天气(@描述("城市名") 城市: 字符串, @可选 @描述("单位") 单位: 字符串 = "摄氏") : 字符串 {
+    返回 "{\"温度\":18}";
+}
+工具模式(查天气)   // -> 带 parameter description 与 required 裁剪的 JSON Schema
+工具描述(查天气)   // -> "查询城市天气"
+工具风险(查天气)   // -> 0（@只读=0，@需审批/@写操作=1，@禁止/@危险=2）
 工具适配(查天气)   // -> 函数(字符串):字符串 适配器（配 qi-harness 添加工具）
 
-// ⑥ 嵌入与余弦相似度
+// ⑥ 编译期 JSON 编解码糖（零样板，支持嵌套结构体/数组/枚举/选项<T>/标量）
+变量 文本: 字符串 = JSON编码(天);
+变量 还原: 天气 = JSON解码::<天气>(文本);
+
+// ⑦ 嵌入与余弦相似度
 变量 v1: 数组<浮点数> = 嵌入(嵌入会话, "文本");
 变量 近: 浮点数 = 相似度(v1, v2);
 ```
 
-- `询问::<T>` 的 T 支持：标量 / 无载荷枚举（分类）/ **带载荷枚举**（分类+提取合一，`匹配` 解构 `驳回(原因) =>`）/ 嵌套结构体（≤5 层）/ 数组 of 结构体 / `选项<T>` 可选字段（缺键或 null → 无；v1 内层仅标量）。
+- `询问::<T>` 的 T 支持：标量 / 无载荷枚举（分类）/ **带载荷枚举**（分类+提取合一，`匹配` 解构 `驳回(原因) =>`）/ 嵌套结构体（≤5 层）/ 数组 of 结构体 / `选项<T>` 可选字段；结构体字段也支持 `@描述("...")` 与 `@可选` 自动注入 schema。
 - `填充模板("…{城市}…", 实参…)` 编译期洞校验；运行时插值用 `"…${表达式}…"`。
+- **提示缓存与动态系统提示**：`大模型.设置配置(会话, "prompt_cache", "1")`（或 `"提示缓存"`）启用 Anthropic 双断点缓存；`大模型.设置配置(会话, "system_dynamic", 动态段)` 将易变内容（如当前时间）拆到非缓存块，保护静态前缀缓存命中。
+- **协作式取消令牌**：`导入 标准库.取消 作为 取消;`（`创建`/`带超时`/`子令牌`/`触发`/`已取消`/`原因`/`剩余毫秒`/`释放`，原生与 WASM 通用），配合 `大模型.设置配置(会话, "cancel_token", 整数转字符串(令牌))` 贯穿 HTTP/流式请求。
 - 预算：`大模型.设置预算(会话, token上限)` 超限直接拒调（**没有 `在预算(){}` 块语法**）。
 - **磁带**：`QI_LLM_RECORD/REPLAY/CACHE=1` + `QI_LLM_TAPE=t.json` 零改码录制/回放/缓存（CI 判分用 REPLAY 确定性零费用）。
-- 工具函数 v1 限制：必须返回 字符串、形参仅标量。异步询问无校验重试。
+- `工具模式` 已支持标量、结构体、数组参数及 `@描述`/`@可选`；`工具适配` 要求工具函数返回 `字符串`。异步询问无校验重试。
 - 详见 [references/大模型.md](references/大模型.md)。
+
+## 2026.12 新增语言与容器能力
+
+- **纯中文输入法零切换编写**：除英文标点外，全角 `（）【】；，。：＝＋－＊／！＜＞＆｜＠` 与 `【 ... 】` 代码块大括号全语法通用，写代码全程无需切英文键盘。
+- **泛型字典与强类型函数值容器**：
+  - `变量 表 = 新建 字典<字符串, 整数>();` 支持 `表["键"] = 1`、`表.获取("键", 0)`、`表.包含("键")`、`表.删除("键")`、`表.键()`、`表.值()`、`表.长度()`。
+  - `数组<函数(A): B>` 与 `字典<K, 函数(A): B>` 完整保留调用签名与 ARC 闭包回收；可混装顶层函数与捕获闭包并直接 `对于 f 在 列表 { f(x); }`（下标取值调用先绑定变量 `变量 f = 列表[0]; f(x);`）。
+- **WebAssembly 目标**：`qi --target wasm compile 程序.qi -o 程序.wasm`（支持纯计算、ARC、JSON、正则、加密、张量、取消令牌等；限制：`尝试/捕获` 需原生 setjmp）。
 
 ## 真协程（默认开，2026.07.12 起）
 
@@ -127,29 +150,26 @@ arm64 从 2026.08.12-1 起有。
 
 **qi-widgets** —— 组件库（三主题 / 基础控件 / 表单 / 游戏框架，278 个测试），GUI 程序别从零搭。
 
-## 高频坑清单（全部实证，2026.10.09-2）
+## 高频坑清单（全部实证，2026.12.14-1+）
 
 1. **结构体字面量唯一写法 `新建 类型{…}`**——旧括号包裹 `(点{x:1})` **已删，解析错误**（返回值位置同理 `返回 新建 点{…};`）。
 2. **else-if 是干净的 `} 否则如果 条件 {`**——旧双写 `否则如果 如果` 现在是解析错误；链尾 否则 可选。
 3. **插值用 `"…${任意表达式}…"`**（往字符串里塞变量一律用它，别用 `+` 拼）；旧写法 `模板"…{表达式}…"` 仍可用。
    插值不能嵌套（`${…}` 里不能再有 `${…}`，先存变量）；反引号原始串里的 `${}` 保持字面不插值。`f"..."` 仍是 codegen 陷阱，永远别用。逻辑运算 `且 或 非` 与 `&& || !` 等价。
-4. **turbofish 只能跟函数名**：`最大::<整数>(7,4)`；泛型结构体/枚举直接尖括号（`新建 对<整数>{…}`、`变量 o: 选项值<整数> = 选项值.有值(7);`——变体 turbofish 是编译错误）。嵌套泛型 `>>` 写空格 `> >`。
+4. **turbofish 只能跟函数名**：`最大::<整数>(7,4)`、`JSON解码::<任务>(串)`、`询问::<天气>(会话, "…")`；泛型结构体/枚举直接尖括号（`新建 对<整数>{…}`、`变量 o: 选项值<整数> = 选项值.有值(7);`——变体 turbofish 是编译错误）。嵌套泛型 `数组<数组<整数>>` 现已无需空格。
 5. **特性三件套可用**：`特性`（可带默认方法，体内 `自己.抽象方法()`）/ `实现 特性 对于 类型` / 约束 `<T: 特性>`；特性可作参数类型（动态派发）。**按元数重载**可用（同名不同参数个数；返回类型须一致，不能配默认参数/变参）。
 6. **枚举**：`枚举 形状 { 圆(浮点数), 点 }` 构造 `形状.圆(3.14)`、匹配解构可配守卫、穷尽性编译期强制。内建 选项/结果 用裸构造子 `有/无/成/败`。变体名不能用保留字。
-7. **匹配 只能作语句**不能作表达式；支持字面量/守卫/`_`/变量绑定；不支持或模式 `|`。`选择` 支持 `默认`/`超时(毫秒)`（Go 冒号语法）。
-8. **保留字**共 **49 个**，事实源是 `grammar.lalrpop` 的字面量终结符（副本在 `src/parser/reserved.rs`，有一致性测试挡漂移）。全集：
+7. **匹配 表达式**：支持字面量/守卫/`_`/变量绑定；`选择` 支持 `默认`/`超时(毫秒)`（Go 冒号语法）。
+8. **保留字**共 **46 个**（唯一事实源 `grammar.lalrpop` / `src/parser/reserved.rs`，可用 `qi mcp` 的 `qi_keywords` 实时查）。全集：
 
    ```
-   与 且 作为 假 公开 函数 到 包 匹配 变量 否则 启动 在 外部 如果 实现 对于
+   且 作为 假 公开 函数 到 包 匹配 变量 否则 启动 在 外部 如果 实现 对于
    导入 导出 尝试 常量 异步 弱 当 情况 或 抛出 捕获 数组 新建 最终 枚举 特性
-   直到 真 等待 类型 结构体 继续 自己 超时 跳出 返回 选择 通道 长度 闭包 非 默认
+   直到 真 等待 类型 结构体 继续 超时 跳出 返回 选择 通道 闭包 非 默认
    ```
 
-   踩得最多的：`类型`（**能作结构体字段名，不能作参数名**）、`到`、`启动`、`数组`、`通道`。
-   报错会提示换名（`数组`→`数列`）。`新建`、`长度` 是上下文关键字，**可以**当变量名。
-   `结果 列表 选项 未来 字节 字符 指针 模块 库名` 以及类型名 `整数 字符串 布尔 浮点数 空`
-   都不是保留字（2026.10.09-2 实测可作变量名）。
-   `模板` / `循环` / 词形运算符不是保留字（词形运算符 2026-08 已删，运算只有符号形）。
+   上下文关键字：`新建`（可当普通变量/函数名）。`长度`、`自己`、`与`、`字典`、`结果`、`列表`、`选项`、`未来`、`字节`、`字符`、`指针`、`模块`、`库名` 及基础类型名均**不是**保留字。
+   踩得最多的：`类型`（能作结构体字段名，不能作参数名）、`到`、`启动`、`数组`、`通道`。
 9. **`打印行` 逗号多参逐参各占一行**（并发下还会交错）。永远 `+` 拼成单串再打印。
 10. **同一函数里两个循环慎复用同名字符串局部变量**——曾触发 RC 释放路径 bug（拿到已释放值；简单形态实测已不复现，但复杂拼接场景稳妥起见换名或提到循环外）。全局数组/全局 RC 变量泄漏已修（main 出口统一释放，`QI_RC_REPORT=1` 实测活跃对象=0）。
 11. **模块别名后字符串返回类型会丢失**：`导入 标准库.输入输出 作为 IO;` 后赋值要加 `: 字符串` 标注，否则打印出指针数字。
@@ -193,11 +213,16 @@ arm64 从 2026.08.12-1 起有。
 ## CLI 速查
 
 ```bash
-qi run 程序.qi          # 编译并运行（别名 qi 运行）
-qi check 程序.qi        # 只查语法（别名 检查）
-qi compile 程序.qi -o 出  # 编译（别名 编译）；-O maximum 最高优化
-qi test .              # 发现并运行 *_测.qi（别名 测试）
-qi get                 # 拉取 qi.toml 远程依赖（别名 拉取）
+qi run 程序.qi                     # 编译并运行（别名 qi 运行）
+qi check 程序.qi                   # 语法 + 类型检查（别名 检查）
+qi compile 程序.qi -o 出           # 原生编译（别名 编译）；-O maximum 最高优化
+qi --target wasm compile x.qi -o x.wasm  # 编译为独立 WebAssembly（wasm32-wasip1）
+qi format -i 程序.qi               # 格式化代码（别名 格式化）
+qi test .                         # 发现并运行 *_测.qi（别名 测试）
+qi 包 安装 / 添加 / 搜索 / 发布     # 包管理器（别名 qi pkg）
+qi doctor 程序.qi                  # 一体化环检测 + CPU 剖析 + RC 泄漏诊断
+qi mcp                            # 启动面向 AI 助手的 stdio MCP 服务器（别名 助手）
+```
 qi doctor 程序.qi       # 一体化诊断：环检测+CPU热点+RC（别名 诊断）
 qifmt 文件.qi           # 格式化（只动空白；qi format 是未实现的桩）
 ```

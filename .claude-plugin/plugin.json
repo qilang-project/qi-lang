@@ -1,7 +1,7 @@
 {
   "name": "qilang",
-  "version": "2.1.0",
-  "description": "Skills for Qi (奇语): the language core, qi-web (HTTP + LiveView), qi-cli, and qi-harness (LLM agents).",
+  "version": "2.2.0",
+  "description": "Skills for Qi (奇语): language core (LLVM 23 native + WASM, LLM primitives, JSON sugar, tool annotations, cancel tokens, qi mcp), qi-web, qi-cli, qi-harness v0.6, and qi-kv.",
   "author": {
     "name": "qilang-project",
     "url": "https://github.com/qilang-project"
