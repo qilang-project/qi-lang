@@ -1,9 +1,9 @@
 ---
 name: qi-lang
-description: Write, understand, and debug Qi (奇语) programming language code — a compiled language with 100% Chinese keywords, LLVM 23 native + WebAssembly (wasm32-wasip1) backend, ARC memory management, pure Chinese IME punctuation (`【】（）；，。：＝＠`), generic `字典<K,V>` & typed function containers (`数组<函数(A): B>`), compile-time `JSON编码`/`JSON解码::<T>`, `@工具/@描述/@可选/@只读/@需审批/@禁止` annotations (`工具模式`/`工具描述`/`工具风险`), hierarchical cancellation tokens (`标准库.取消`), and first-class LLM primitives (`询问::<T>`, `尝试询问`, `异步询问`, `流式`, `嵌入`/`相似度`, split `system_dynamic` + Anthropic dual-breakpoint prompt caching, tape record/replay). Includes built-in `qi mcp` stdio MCP server for AI assistants. Use when writing/debugging .qi files, stdlib calls, coroutines, WASM builds, qi.toml packages, or qi-harness/qi-web/qi-cli/qi-kv projects.
+description: Write, understand, and debug Qi (奇语) programming language code — a compiled language with 100% Chinese keywords, LLVM 23 native + WebAssembly (wasm32-wasip1) backend, ARC memory management with weak struct fields (`弱`), defer cleanup (`延迟`), `?` error/option propagation & `??` null-coalescing, lightweight tuples `(A, B)` & destructuring `对于 (k, v)`, arbitrary callable expressions `expr(args)`, match OR/range patterns & array slicing `arr[起..止]`, generic `字典<K,V>` & typed function containers (`数组<函数(A): B>`), compile-time `JSON编码`/`JSON解码::<T>`, `@工具/@描述/@可选/@只读/@需审批/@禁止` annotations (`工具模式`/`工具描述`/`工具风险`), hierarchical cancellation tokens (`标准库.取消`), and first-class LLM primitives (`询问::<T>`, `尝试询问`, `异步询问`, `流式`, `嵌入`/`相似度`, split `system_dynamic` + Anthropic dual-breakpoint prompt caching, tape record/replay). Includes built-in `qi mcp` stdio MCP server for AI assistants. Use when writing/debugging .qi files, stdlib calls, coroutines, WASM builds, qi.toml packages, or qi-harness/qi-web/qi-cli/qi-kv projects.
 metadata:
   author: qilang
-  version: "2.2"
+  version: "2.3"
 ---
 
 # Qi 语言 (奇语)
@@ -114,10 +114,21 @@ LLM 调用是**语言级原语**，不是库。会话先建（无隐式默认，
 
 ## 2026.12 新增语言与容器能力
 
-- **默认英文标点（推荐）+ 可选全角中文辅助**：规范代码默认使用英文半角标点 `{ } ( ) ; , : =`；为方便中文输入法不切键盘，编译器也兼容全角标点 `（）【】；，。：＝＋－＊／！＜＞＆｜＠` 及 `【 ... 】` 代码块作为懒人辅助增强。
+- **默认英文标点（推荐）+ 可选全角中文辅助**：规范代码默认使用英文半角标点 `{ } ( ) ; , : =`；为方便中文输入法不切键盘，编译器也兼容全角标点 `（）【】；，。：＝＋－＊／！＜＞＆｜＠？` 及 `【 ... 】` 代码块作为懒人辅助增强。
 - **泛型字典与强类型函数值容器**：
-  - `变量 表 = 新建 字典<字符串, 整数>();` 支持 `表["键"] = 1`、`表.获取("键", 0)`、`表.包含("键")`、`表.删除("键")`、`表.键()`、`表.值()`、`表.长度()`。
-  - `数组<函数(A): B>` 与 `字典<K, 函数(A): B>` 完整保留调用签名与 ARC 闭包回收；可混装顶层函数与捕获闭包并直接 `对于 f 在 列表 { f(x); }`（下标取值调用先绑定变量 `变量 f = 列表[0]; f(x);`）。
+  - `变量 表 = 新建 字典<字符串, 整数>();` 支持 `表["键"] = 1`、`表.获取("键", 0)`、`表.包含("键")`、`表.删除("键")`、`表.键()`、`表.值()`、`表.长度`。
+  - `数组<函数(A): B>` 与 `字典<K, 函数(A): B>` 完整保留调用签名与 ARC 闭包回收，支持**任意表达式直接调用**：`列表[0](5)`、`路由["双"](7)`、`工厂()(x)`、`(闭包(x: 整数): 整数 { 返回 x * 2; })(5)`、`对象.回调(x)`。
+- **延迟清理 `延迟`（defer）**：`延迟 取消.释放(令牌);` 或 `延迟 { ... }`，在函数所有退出路径（正常返回、提前 `返回`、`?` 传播、`抛出` 异常展开）按 LIFO 逆序执行。`延迟` 为上下文关键字，普通变量/函数仍可命名为 `延迟`。
+- **错误传播 `?` 与空合并 `??`**：
+  - `结果<T, E>` / `选项<T>` 后缀 `?` 解包 `成(v)`/`有(v)`，遇 `败(e)`/`无` 自动运行 `延迟` 清理并提前返回（与函数返回类型匹配）。
+  - `选项值 ?? 默认值`：遇 `有(v)` 解包，遇 `无` **惰性**求值默认值（支持右结合链式 `a ?? (b ?? c)`）。
+- **轻量元组 `(A, B)` 与解构遍历**：
+  - 支持多返回值 `函数 除余(a: 整数, b: 整数): (整数, 整数) { 返回 (a / b, a % b); }`、解构 `变量 (商, 余) = 除余(17, 5);`（支持 `_` 忽略位）及 `.0`/`.1`/`.0.1` 下标访问。
+  - 支持 `对于 (k, v) 在 字典 { ... }`、`对于 k 在 字典 { ... }` 与 `对于 (i, x) 在 数组 { ... }`。
+- **结构体 `弱` 引用字段**：`类型 节点 { 名称: 字符串, 子节点: 数组<节点>, 弱 父节点: 节点 }`，不增减强引用计数且跳过静态环检测（`QI_LINT=strict` 零警告），用于打破树/图父子 ARC 引用环。
+- **`匹配` 区间/或模式与数组切片**：
+  - 匹配支持整数区间 `1..5` / `5 到 10` / `11 直到 15` / 负区间 `-10..-1`、组合或模式 `1..3 | 10 到 12`，以及枚举无载荷变体或模式 `红 | 黄 =>`。
+  - 数组切片 `arr[1..4]`、`arr[..2]`、`arr[3..]`、`arr[..]`、`arr[1 到 3]`、`arr[1 直到 3]` 返回新 ARC 数组（越界自动夹紧，RC 元素自动 retain）。
 - **WebAssembly 目标**：`qi --target wasm compile 程序.qi -o 程序.wasm`（支持纯计算、ARC、JSON、正则、加密、张量、取消令牌等；限制：`尝试/捕获` 需原生 setjmp）。
 
 ## 真协程（默认开，2026.07.12 起）
@@ -159,21 +170,21 @@ arm64 从 2026.08.12-1 起有。
 4. **turbofish 只能跟函数名**：`最大::<整数>(7,4)`、`JSON解码::<任务>(串)`、`询问::<天气>(会话, "…")`；泛型结构体/枚举直接尖括号（`新建 对<整数>{…}`、`变量 o: 选项值<整数> = 选项值.有值(7);`——变体 turbofish 是编译错误）。嵌套泛型 `数组<数组<整数>>` 现已无需空格。
 5. **特性三件套可用**：`特性`（可带默认方法，体内 `自己.抽象方法()`）/ `实现 特性 对于 类型` / 约束 `<T: 特性>`；特性可作参数类型（动态派发）。**按元数重载**可用（同名不同参数个数；返回类型须一致，不能配默认参数/变参）。
 6. **枚举**：`枚举 形状 { 圆(浮点数), 点 }` 构造 `形状.圆(3.14)`、匹配解构可配守卫、穷尽性编译期强制。内建 选项/结果 用裸构造子 `有/无/成/败`。变体名不能用保留字。
-7. **匹配 表达式**：支持字面量/守卫/`_`/变量绑定；`选择` 支持 `默认`/`超时(毫秒)`（Go 冒号语法）。
-8. **保留字**共 **46 个**（唯一事实源 `grammar.lalrpop` / `src/parser/reserved.rs`，可用 `qi mcp` 的 `qi_keywords` 实时查）。全集：
+7. **匹配 表达式**：既可作语句也可作值表达式（`变量 x = 匹配 ...`），支持字面量、区间（`1..5` / `5 到 10` / `-10..-1`）、或模式（`1 | 2` / `红 | 黄`）、守卫、`_`、变量绑定及枚举变体解构；`选择` 支持 `默认`/`超时(毫秒)`（Go 冒号语法）。
+8. **保留字**共 **47 个**（含 2 个上下文关键字；唯一事实源 `grammar.lalrpop` / `src/parser/reserved.rs`，可用 `qi mcp` 的 `qi_keywords` 实时查）。全集：
 
    ```
    且 作为 假 公开 函数 到 包 匹配 变量 否则 启动 在 外部 如果 实现 对于
-   导入 导出 尝试 常量 异步 弱 当 情况 或 抛出 捕获 数组 新建 最终 枚举 特性
+   导入 导出 尝试 延迟 常量 异步 弱 当 情况 或 抛出 捕获 数组 新建 最终 枚举 特性
    直到 真 等待 类型 结构体 继续 超时 跳出 返回 选择 通道 闭包 非 默认
    ```
 
-   上下文关键字：`新建`（可当普通变量/函数名）。`长度`、`自己`、`与`、`字典`、`结果`、`列表`、`选项`、`未来`、`字节`、`字符`、`指针`、`模块`、`库名` 及基础类型名均**不是**保留字。
+   上下文关键字：`新建`、`延迟`（均可当普通变量/函数名）。`长度`、`自己`、`与`、`字典`、`结果`、`列表`、`选项`、`未来`、`字节`、`字符`、`指针`、`模块`、`库名` 及基础类型名均**不是**保留字。
    踩得最多的：`类型`（能作结构体字段名，不能作参数名）、`到`、`启动`、`数组`、`通道`。
 9. **`打印行` 逗号多参逐参各占一行**（并发下还会交错）。永远 `+` 拼成单串再打印。
 10. **同一函数里两个循环慎复用同名字符串局部变量**——曾触发 RC 释放路径 bug（拿到已释放值；简单形态实测已不复现，但复杂拼接场景稳妥起见换名或提到循环外）。全局数组/全局 RC 变量泄漏已修（main 出口统一释放，`QI_RC_REPORT=1` 实测活跃对象=0）。
 11. **模块别名后字符串返回类型会丢失**：`导入 标准库.输入输出 作为 IO;` 后赋值要加 `: 字符串` 标注，否则打印出指针数字。
-12. **无注解竖线闭包返回类型默认 空**——写返回注解或用 `闭包(x: 整数): 整数 {}`。闭包存进变量后必须作为函数参数传递才能调。
+12. **无注解闭包返回类型默认 空**——需要返回值时写返回注解 `闭包(x: 整数): 整数 { 返回 x + 1; }`。闭包变量、容器元素（`列表[0](x)`、`路由["k"](x)`）及工厂返回值（`工厂()(x)`）均可直接调用。
 13. **浮点数组字面量元素必须写 `1.0`**：`[1,2,3]` 推成整数数组，传 `向量.*`/`数学.*` 是垃圾。
 14. **`字符串::子串` 按字节索引**，切在多字节字符中间直接 panic（中文 3 字节/字）。
     按字符切用 `字符串::字符子串` / `字符串::字符数量`。（旧名 `文本.子串` 仍可用，

@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Skills for Qi (奇语) — the 100% Chinese-keyword compiled language, qi mcp, and web / CLI / LLM-agent / KV frameworks",
-    "version": "2.2.0"
+    "version": "2.3.0"
   },
   "plugins": [
     {
